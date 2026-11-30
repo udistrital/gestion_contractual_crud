@@ -4,9 +4,61 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 )
+
+func TestContratoGeneralIncludeVacioResponde400(t *testing.T) {
+	for _, include := range []string{",", "estados,", ",estados", "estados,,convenios"} {
+		t.Run(fmt.Sprintf("include=%q", include), func(t *testing.T) {
+			ruta := "/v1/contratos-generales?include=" + url.QueryEscape(include)
+			codigo, r := solicitar(t, http.MethodGet, ruta, "")
+			if codigo != http.StatusBadRequest || r.Success || string(r.Status) != `"400"` {
+				t.Fatalf("se esperaba 400 por include vacío, llegó %d %+v", codigo, r)
+			}
+		})
+	}
+}
+
+func TestContratoGeneralIncludeConYSinFields(t *testing.T) {
+	conectar(t)
+	id := crear(t, "/v1/contratos-generales", `{"unidad_ejecutora_id":1,"vigencia_id":2026}`)
+
+	tests := []struct {
+		name           string
+		parametros     string
+		codigo         int
+		incluirEstados bool
+	}{
+		{name: "include válido", parametros: "include=estados", codigo: http.StatusOK, incluirEstados: true},
+		{name: "include inválido", parametros: "include=no_existe", codigo: http.StatusBadRequest},
+		{name: "include válido con fields", parametros: "fields=Activo&include=estados", codigo: http.StatusOK, incluirEstados: true},
+		{name: "include inválido con fields", parametros: "fields=Activo&include=no_existe", codigo: http.StatusBadRequest},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ruta := fmt.Sprintf("/v1/contratos-generales?query=Id:%d&%s", id, tt.parametros)
+			codigo, r := solicitar(t, http.MethodGet, ruta, "")
+			if codigo != tt.codigo {
+				t.Fatalf("se esperaba %d, llegó %d: %+v", tt.codigo, codigo, r)
+			}
+			if tt.incluirEstados {
+				var lista []map[string]json.RawMessage
+				if err := json.Unmarshal(r.Data, &lista); err != nil {
+					t.Fatalf("Data no es una lista JSON válida: %v; %s", err, r.Data)
+				}
+				if len(lista) != 1 {
+					t.Fatalf("se esperaba un contrato, llegó %s", r.Data)
+				}
+				if _, ok := lista[0]["estados"]; !ok {
+					t.Fatalf("la respuesta no contiene la relación estados: %s", r.Data)
+				}
+			}
+		})
+	}
+}
 
 func TestContratoGeneralController(t *testing.T) {
 	probarCrud(t, "/v1/contratos-generales")
