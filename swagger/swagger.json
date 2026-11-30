@@ -2080,7 +2080,7 @@
                     {
                         "in": "query",
                         "name": "include",
-                        "description": "Include reverse relation fields. e.g. col1,col2 ...",
+                        "description": "Include reverse relation fields. e.g. rel1,rel2 ...",
                         "type": "string"
                     },
                     {
