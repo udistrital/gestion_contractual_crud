@@ -104,7 +104,15 @@ func (c *ContratoGeneralController) GetAll() {
 	// include: rel1,rel2,rel3
 	var include []string
 	if v := c.GetString("include"); v != "" {
-		include = strings.Split(v, ",")
+		for rel := range strings.SplitSeq(v, ",") {
+			rel = strings.TrimSpace(rel)
+			if rel == "" {
+				logs.Error("Error: 'include' contains empty field name")
+				c.Data["message"] = "Error service GetAll: The request contains an incorrect parameter or no record exists"
+				c.Abort("400")
+			}
+			include = append(include, rel)
+		}
 	}
 	query, fields, sortby, order, offset, limit, err := GetFilters(c.BaseController)
 	if err != nil {

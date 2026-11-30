@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/beego/beego/v2/client/orm"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 type ContratoGeneral struct {
@@ -154,16 +157,17 @@ func GetAllContratoGeneral(query map[string]string, fields []string, include []s
 		}
 	}
 
+	if len(include) > 0 && len(fields) > 0 && !slices.Contains(fields, "Id") {
+		fields = append(fields, "Id")
+	}
 	var l []ContratoGeneral
 	qs = qs.OrderBy(sortFields...)
 	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+		caser := cases.Title(language.Spanish)
 		if len(fields) == 0 {
 			for _, v := range l {
 				for _, fname := range include {
-					if fname == "" {
-						return nil, errors.New("Error: 'include' contains empty field name")
-					}
-					name := strings.ToUpper(fname[:1]) + fname[1:]
+					name := caser.String(fname)
 					if _, err := o.LoadRelated(&v, name); err != nil {
 						return nil, err
 					}
@@ -174,10 +178,7 @@ func GetAllContratoGeneral(query map[string]string, fields []string, include []s
 			// trim unused fields
 			for _, v := range l {
 				for _, fname := range include {
-					if fname == "" {
-						return nil, errors.New("Error: 'include' contains empty field name")
-					}
-					name := strings.ToUpper(fname[:1]) + fname[1:]
+					name := caser.String(fname)
 					if _, err := o.LoadRelated(&v, name); err != nil {
 						return nil, err
 					}
@@ -188,7 +189,7 @@ func GetAllContratoGeneral(query map[string]string, fields []string, include []s
 					m[fname] = val.FieldByName(fname).Interface()
 				}
 				for _, fname := range include {
-					name := strings.ToUpper(fname[:1]) + fname[1:]
+					name := cases.Title(language.English).String(fname)
 					m[fname] = val.FieldByName(name).Interface()
 				}
 				ml = append(ml, m)
