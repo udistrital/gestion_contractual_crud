@@ -189,7 +189,7 @@ func GetAllContratoGeneral(query map[string]string, fields []string, include []s
 					m[fname] = val.FieldByName(fname).Interface()
 				}
 				for _, fname := range include {
-					name := cases.Title(language.English).String(fname)
+					name := caser.String(fname)
 					m[fname] = val.FieldByName(name).Interface()
 				}
 				ml = append(ml, m)
