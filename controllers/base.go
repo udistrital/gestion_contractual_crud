@@ -109,7 +109,7 @@ func errorDeDuplicado(err error) bool {
 // errorDeConsulta reconoce los pánicos del ORM causados por los parámetros
 // de la consulta.
 func errorDeConsulta(err error) bool {
-	for _, texto := range []string{"field/column name", "operator `", "Raw value:"} {
+	for _, texto := range []string{"field/column name", "operator `", "Raw value:", "cannot find field"} {
 		if strings.Contains(err.Error(), texto) {
 			return true
 		}
