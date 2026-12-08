@@ -13,6 +13,7 @@ type FiltroTablero struct {
 	VigenciaId                int
 	AbogadoId                 int
 	DependenciaSolicitanteIds []int
+	UnidadEjecutoraIds        []int
 }
 
 // ContratoTablero es la fila de seguimiento de un contrato activo. Solo trae
@@ -25,6 +26,8 @@ type ContratoTablero struct {
 	VigenciaId               *int       `orm:"column(vigencia_id)" json:"vigencia_id"`
 	FechaFinal               *time.Time `orm:"column(fecha_final)" json:"fecha_final"`
 	DependenciaSolicitanteId *int       `orm:"column(dependencia_solicitante_id)" json:"dependencia_solicitante_id"`
+	// Unidad ejecutora (Rectoría o IDEXUD): cada unidad ve solo sus contratos.
+	UnidadEjecutoraId int `orm:"column(unidad_ejecutora_id)" json:"unidad_ejecutora_id"`
 	// Estado general actual (estado_contrato.estado_parametro_id).
 	EstadoParametroId *int `orm:"column(estado_parametro_id)" json:"estado_parametro_id"`
 	// Inicio del último tramo continuo con el estado general actual.
@@ -45,7 +48,7 @@ type ContratoTablero struct {
 // texto es fijo: los valores van como argumentos (?).
 const consultaEstadosTablero = `WITH contratos AS (
 	SELECT cg.id, cg.numero_contrato, cg.consecutivo_elaboracion, cg.vigencia_id, cg.fecha_final,
-		cg.dependencia_solicitante_id
+		cg.dependencia_solicitante_id, cg.unidad_ejecutora_id
 	FROM contrato_general cg
 	WHERE cg.activo = true/*condiciones*/
 ), estados AS (
@@ -84,7 +87,7 @@ LEFT JOIN abogado ab ON ab.contrato_general_id = c.id
 `
 
 const seleccionContratosTablero = `SELECT c.id AS contrato_general_id, c.numero_contrato, c.consecutivo_elaboracion, c.vigencia_id,
-	c.fecha_final, c.dependencia_solicitante_id, a.estado_parametro_id,
+	c.fecha_final, c.dependencia_solicitante_id, c.unidad_ejecutora_id, a.estado_parametro_id,
 	i.fecha_estado, ab.usuario_id AS abogado_id
 `
 
@@ -102,6 +105,13 @@ func ConsultaContratosTablero(f FiltroTablero) (string, []interface{}) {
 		marcas := strings.TrimSuffix(strings.Repeat("?,", len(f.DependenciaSolicitanteIds)), ",")
 		condiciones = append(condiciones, " AND cg.dependencia_solicitante_id IN ("+marcas+")")
 		for _, id := range f.DependenciaSolicitanteIds {
+			args = append(args, id)
+		}
+	}
+	if len(f.UnidadEjecutoraIds) > 0 {
+		marcas := strings.TrimSuffix(strings.Repeat("?,", len(f.UnidadEjecutoraIds)), ",")
+		condiciones = append(condiciones, " AND cg.unidad_ejecutora_id IN ("+marcas+")")
+		for _, id := range f.UnidadEjecutoraIds {
 			args = append(args, id)
 		}
 	}
