@@ -18,6 +18,7 @@ func TestTableroFiltrosInvalidos(t *testing.T) {
 		for _, filtro := range []string{
 			"vigencia_id=abc", "vigencia_id=0", "vigencia_id=-1", "abogado_id=1.5",
 			"dependencia_solicitante_id=31,", "dependencia_solicitante_id=31,x", "dependencia_solicitante_id=0",
+			"unidad_ejecutora_id=x", "unidad_ejecutora_id=6818,", "unidad_ejecutora_id=0",
 		} {
 			codigo, r := solicitar(t, http.MethodGet, ruta+"?"+filtro, "")
 			if codigo != http.StatusBadRequest || r.Success || string(r.Status) != `"400"` {
@@ -65,13 +66,23 @@ func TestTableroIntegracion(t *testing.T) {
 	}
 	c := contratos[0]
 	for _, campo := range []string{"contrato_general_id", "numero_contrato", "consecutivo_elaboracion", "vigencia_id", "fecha_final",
-		"dependencia_solicitante_id", "estado_parametro_id", "fecha_estado", "abogado_id"} {
+		"dependencia_solicitante_id", "unidad_ejecutora_id", "estado_parametro_id", "fecha_estado", "abogado_id"} {
 		if _, ok := c[campo]; !ok {
 			t.Fatalf("falta %s en %s", campo, r.Data)
 		}
 	}
 	if c["estado_parametro_id"] != float64(6773) || c["abogado_id"] != float64(500) || c["vigencia_id"] != float64(vigencia) {
 		t.Fatalf("datos del contrato: %s", r.Data)
+	}
+
+	// Otra unidad ejecutora no ve el contrato (creado con unidad_ejecutora_id 1).
+	codigo, r = solicitar(t, http.MethodGet, fmt.Sprintf("/v1/tableros/contratos?vigencia_id=%d&unidad_ejecutora_id=1", vigencia), "")
+	if codigo != http.StatusOK || string(r.Data) == "[]" {
+		t.Fatalf("filtro por su unidad: %d %s", codigo, r.Data)
+	}
+	codigo, r = solicitar(t, http.MethodGet, fmt.Sprintf("/v1/tableros/contratos?vigencia_id=%d&unidad_ejecutora_id=2", vigencia), "")
+	if codigo != http.StatusOK || string(r.Data) != "[]" {
+		t.Fatalf("filtro por otra unidad: %d %s", codigo, r.Data)
 	}
 
 	// Sin resultados: [] con 200.

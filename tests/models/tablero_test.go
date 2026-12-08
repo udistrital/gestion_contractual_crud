@@ -52,6 +52,16 @@ func TestConsultaTableroConFiltros(t *testing.T) {
 	}
 }
 
+func TestConsultaTableroPorUnidadEjecutora(t *testing.T) {
+	sql, args := models.ConsultaContratosTablero(models.FiltroTablero{VigenciaId: 7, UnidadEjecutoraIds: []int{6818}})
+	if fmt.Sprint(args) != fmt.Sprint([]interface{}{7, 6818}) || !strings.Contains(sql, "cg.unidad_ejecutora_id IN (?)") {
+		t.Fatalf("filtro por unidad ejecutora: %v\n%s", args, sql)
+	}
+	if strings.Contains(sql, "6818") {
+		t.Fatal("el valor de la unidad quedó en el texto SQL")
+	}
+}
+
 // Pruebas de integración contra PostgreSQL con database/gestion_contractual.sql.
 
 const (
@@ -178,5 +188,31 @@ func TestContratosTableroIntegracion(t *testing.T) {
 	l, err = models.GetContratosTablero(models.FiltroTablero{VigenciaId: d.vigencia + 99})
 	if err != nil || l == nil || len(l) != 0 {
 		t.Fatalf("sin resultados: %v %v", l, err)
+	}
+}
+
+// Cada unidad ejecutora (Rectoría 6818, IDEXUD 6819) ve solo sus contratos.
+func TestContratosTableroPorUnidadIntegracion(t *testing.T) {
+	conectar(t)
+	o := orm.NewOrm()
+	vigencia := int(time.Now().UnixNano()%1000000) + 2000000
+	porUnidad := map[int]int{}
+	for _, unidad := range []int{6818, 6819} {
+		var id int
+		if err := o.Raw(`INSERT INTO contrato_general (unidad_ejecutora_id, vigencia_id, activo) VALUES (?, ?, true) RETURNING id`,
+			unidad, vigencia).QueryRow(&id); err != nil {
+			t.Fatal(err)
+		}
+		insertarEstado(t, o, id, porSuscribir, true, 500, "ABOGADO_CONTRATACION_RECTOR", time.Now(), true)
+		porUnidad[unidad] = id
+	}
+	for unidad, id := range porUnidad {
+		l, err := models.GetContratosTablero(models.FiltroTablero{VigenciaId: vigencia, UnidadEjecutoraIds: []int{unidad}})
+		if err != nil || fmt.Sprint(ids(l)) != fmt.Sprint([]int{id}) || l[0].UnidadEjecutoraId != unidad {
+			t.Fatalf("unidad %d: %v %v", unidad, ids(l), err)
+		}
+	}
+	if l, _ := models.GetContratosTablero(models.FiltroTablero{VigenciaId: vigencia, UnidadEjecutoraIds: []int{6818, 6819}}); len(l) != 2 {
+		t.Fatalf("ambas unidades: %v", ids(l))
 	}
 }
