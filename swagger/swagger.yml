@@ -1898,6 +1898,11 @@ paths:
         description: Una o varias dependencias solicitantes separadas por coma. e.g.
           31,45
         type: string
+      - in: query
+        name: unidad_ejecutora_id
+        description: Una o varias unidades ejecutoras separadas por coma (Parámetros
+          tipo 146). e.g. 6818
+        type: string
       responses:
         "200":
           description: ""
@@ -2238,10 +2243,16 @@ definitions:
       dependencia_solicitante_id:
         type: integer
         format: int64
+      estado_interno_parametro_id:
+        type: integer
+        format: int64
       estado_parametro_id:
         type: integer
         format: int64
       fecha_estado:
+        type: string
+        format: datetime
+      fecha_estado_interno:
         type: string
         format: datetime
       fecha_final:
@@ -2249,6 +2260,9 @@ definitions:
         format: datetime
       numero_contrato:
         type: string
+      unidad_ejecutora_id:
+        type: integer
+        format: int64
       vigencia_id:
         type: integer
         format: int64

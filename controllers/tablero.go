@@ -28,6 +28,7 @@ func (c *TableroController) URLMapping() {
 // @Param	vigencia_id	query	int	false	"Id del parámetro de vigencia (contrato_general.vigencia_id)"
 // @Param	abogado_id	query	int	false	"usuario_id del abogado que registró el contrato"
 // @Param	dependencia_solicitante_id	query	string	false	"Una o varias dependencias solicitantes separadas por coma. e.g. 31,45"
+// @Param	unidad_ejecutora_id	query	string	false	"Una o varias unidades ejecutoras separadas por coma (Parámetros tipo 146). e.g. 6818"
 // @Success 200 {object} []models.ContratoTablero
 // @Failure 400 filtro inválido
 // @router /contratos [get]
@@ -58,6 +59,11 @@ func (c *TableroController) filtroTablero() (f models.FiltroTablero, err error) 
 	}
 	if v := c.GetString("dependencia_solicitante_id"); v != "" {
 		if f.DependenciaSolicitanteIds, err = listaEnterosPositivos(v, "dependencia_solicitante_id"); err != nil {
+			return f, err
+		}
+	}
+	if v := c.GetString("unidad_ejecutora_id"); v != "" {
+		if f.UnidadEjecutoraIds, err = listaEnterosPositivos(v, "unidad_ejecutora_id"); err != nil {
 			return f, err
 		}
 	}
