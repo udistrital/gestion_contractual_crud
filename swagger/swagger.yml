@@ -2243,10 +2243,16 @@ definitions:
       dependencia_solicitante_id:
         type: integer
         format: int64
+      estado_interno_parametro_id:
+        type: integer
+        format: int64
       estado_parametro_id:
         type: integer
         format: int64
       fecha_estado:
+        type: string
+        format: datetime
+      fecha_estado_interno:
         type: string
         format: datetime
       fecha_final:
