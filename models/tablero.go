@@ -32,6 +32,10 @@ type ContratoTablero struct {
 	EstadoParametroId *int `orm:"column(estado_parametro_id)" json:"estado_parametro_id"`
 	// Inicio del último tramo continuo con el estado general actual.
 	FechaEstado *time.Time `orm:"column(fecha_estado)" json:"fecha_estado"`
+	// Estado interno actual (estado_contrato.estado_interno_parametro_id) y el
+	// inicio de su último tramo continuo, del mismo registro que el estado general.
+	EstadoInternoParametroId *int       `orm:"column(estado_interno_parametro_id)" json:"estado_interno_parametro_id"`
+	FechaEstadoInterno       *time.Time `orm:"column(fecha_estado_interno)" json:"fecha_estado_interno"`
 	// usuario_id del primer estado registrado con rol ABOGADO*. Puede ser 1
 	// cuando el registro no obtuvo el persona_id: quien consume lo trata como
 	// "sin identificar".
@@ -42,7 +46,8 @@ type ContratoTablero struct {
 // filtro (marca condicionesTablero), el estado general actual (el marcado como
 // actual o, si ninguno lo está, el más reciente), el inicio de su último tramo
 // (el último cambio de estado general hasta el actual, que contempla el regreso
-// a un estado anterior) y el abogado (el primer estado con rol ABOGADO*).
+// a un estado anterior), el estado interno de ese mismo registro con el inicio
+// de su último tramo y el abogado (el primer estado con rol ABOGADO*).
 // Todo con funciones de ventana, sin subconsultas por fila. El QuerySeter del
 // ORM no expresa ROW_NUMBER, LAG ni DISTINCT ON, por eso se usa orm.Raw. El
 // texto es fijo: los valores van como argumentos (?).
@@ -52,15 +57,17 @@ const consultaEstadosTablero = `WITH contratos AS (
 	FROM contrato_general cg
 	WHERE cg.activo = true/*condiciones*/
 ), estados AS (
-	SELECT ec.contrato_general_id, ec.estado_parametro_id, ec.actual, ec.usuario_id, ec.usuario_rol, ec.fecha_creacion,
+	SELECT ec.contrato_general_id, ec.estado_parametro_id, ec.estado_interno_parametro_id, ec.actual, ec.usuario_id, ec.usuario_rol, ec.fecha_creacion,
 		ROW_NUMBER() OVER w AS orden,
-		(ROW_NUMBER() OVER w = 1 OR LAG(ec.estado_parametro_id) OVER w IS DISTINCT FROM ec.estado_parametro_id) AS cambio
+		(ROW_NUMBER() OVER w = 1 OR LAG(ec.estado_parametro_id) OVER w IS DISTINCT FROM ec.estado_parametro_id) AS cambio,
+		(ROW_NUMBER() OVER w = 1 OR LAG(ec.estado_parametro_id) OVER w IS DISTINCT FROM ec.estado_parametro_id
+			OR LAG(ec.estado_interno_parametro_id) OVER w IS DISTINCT FROM ec.estado_interno_parametro_id) AS cambio_interno
 	FROM estado_contrato ec
 	INNER JOIN contratos c ON c.id = ec.contrato_general_id
 	WHERE ec.activo = true
 	WINDOW w AS (PARTITION BY ec.contrato_general_id ORDER BY ec.fecha_creacion, ec.id)
 ), actual AS (
-	SELECT DISTINCT ON (contrato_general_id) contrato_general_id, estado_parametro_id, orden
+	SELECT DISTINCT ON (contrato_general_id) contrato_general_id, estado_parametro_id, estado_interno_parametro_id, orden
 	FROM estados
 	ORDER BY contrato_general_id, actual DESC, orden DESC
 ), inicio AS (
@@ -68,6 +75,12 @@ const consultaEstadosTablero = `WITH contratos AS (
 	FROM estados e
 	INNER JOIN actual a ON a.contrato_general_id = e.contrato_general_id AND e.orden <= a.orden
 	WHERE e.cambio
+	ORDER BY e.contrato_general_id, e.orden DESC
+), inicio_interno AS (
+	SELECT DISTINCT ON (e.contrato_general_id) e.contrato_general_id, e.fecha_creacion AS fecha_estado_interno
+	FROM estados e
+	INNER JOIN actual a ON a.contrato_general_id = e.contrato_general_id AND e.orden <= a.orden
+	WHERE e.cambio_interno
 	ORDER BY e.contrato_general_id, e.orden DESC
 ), abogado AS (
 	SELECT DISTINCT ON (contrato_general_id) contrato_general_id, usuario_id
@@ -83,12 +96,13 @@ const condicionesTablero = "/*condiciones*/"
 const desdeTablero = `FROM contratos c
 LEFT JOIN actual a ON a.contrato_general_id = c.id
 LEFT JOIN inicio i ON i.contrato_general_id = c.id
+LEFT JOIN inicio_interno ii ON ii.contrato_general_id = c.id
 LEFT JOIN abogado ab ON ab.contrato_general_id = c.id
 `
 
 const seleccionContratosTablero = `SELECT c.id AS contrato_general_id, c.numero_contrato, c.consecutivo_elaboracion, c.vigencia_id,
 	c.fecha_final, c.dependencia_solicitante_id, c.unidad_ejecutora_id, a.estado_parametro_id,
-	i.fecha_estado, ab.usuario_id AS abogado_id
+	i.fecha_estado, a.estado_interno_parametro_id, ii.fecha_estado_interno, ab.usuario_id AS abogado_id
 `
 
 // ConsultaContratosTablero arma la consulta de /v1/tableros/contratos con los
