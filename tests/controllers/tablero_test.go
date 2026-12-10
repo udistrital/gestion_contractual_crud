@@ -66,7 +66,7 @@ func TestTableroIntegracion(t *testing.T) {
 	}
 	c := contratos[0]
 	for _, campo := range []string{"contrato_general_id", "numero_contrato", "consecutivo_elaboracion", "vigencia_id", "fecha_final",
-		"dependencia_solicitante_id", "unidad_ejecutora_id", "estado_parametro_id", "fecha_estado", "abogado_id"} {
+		"dependencia_solicitante_id", "unidad_ejecutora_id", "estado_parametro_id", "fecha_estado", "estado_interno_parametro_id", "fecha_estado_interno", "abogado_id"} {
 		if _, ok := c[campo]; !ok {
 			t.Fatalf("falta %s en %s", campo, r.Data)
 		}

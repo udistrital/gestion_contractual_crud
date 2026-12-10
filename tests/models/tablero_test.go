@@ -216,3 +216,51 @@ func TestContratosTableroPorUnidadIntegracion(t *testing.T) {
 		t.Fatalf("ambas unidades: %v", ids(l))
 	}
 }
+
+// El estado interno es el del mismo registro que el estado general actual y su
+// fecha es la del inicio de su último tramo: dos registros seguidos con el mismo
+// interno conservan la fecha del primero y un cambio de estado general la reinicia.
+func TestContratosTableroEstadoInternoIntegracion(t *testing.T) {
+	conectar(t)
+	o := orm.NewOrm()
+	vigencia := int(time.Now().UnixNano()%1000000) + 3000000
+	dia := func(n int) time.Time { return time.Date(2026, 11, n, 9, 0, 0, 0, time.UTC) }
+	var id int
+	if err := o.Raw(`INSERT INTO contrato_general (unidad_ejecutora_id, vigencia_id, activo) VALUES (6818, ?, true) RETURNING id`,
+		vigencia).QueryRow(&id); err != nil {
+		t.Fatal(err)
+	}
+	interno := func(estado, estadoInterno int, actual bool, fecha time.Time) {
+		if _, err := o.Raw(`INSERT INTO estado_contrato (contrato_general_id, estado_parametro_id, estado_interno_parametro_id, actual, usuario_id, usuario_rol, activo, fecha_creacion)
+			VALUES (?, ?, ?, ?, 900, 'JEFE_CONTRATACION_RECTOR', true, ?)`, id, estado, estadoInterno, actual, fecha).Exec(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	interno(porSuscribir, 6799, false, dia(1)) // Borrador
+	interno(porSuscribir, 6800, false, dia(2)) // En revisión jefe
+	interno(porSuscribir, 6809, false, dia(3)) // Aprobado jefe
+	interno(suscrito, 6801, false, dia(3))     // En firma ordenador
+	interno(suscrito, 6801, true, dia(5))      // mismo interno repetido
+
+	l, err := models.GetContratosTablero(models.FiltroTablero{VigenciaId: vigencia})
+	if err != nil || len(l) != 1 {
+		t.Fatalf("consulta: %v %v", ids(l), err)
+	}
+	c := l[0]
+	if c.EstadoInternoParametroId == nil || *c.EstadoInternoParametroId != 6801 {
+		t.Fatalf("estado interno: %v", c.EstadoInternoParametroId)
+	}
+	if c.FechaEstadoInterno == nil || !c.FechaEstadoInterno.Equal(dia(3)) || !c.FechaEstado.Equal(dia(3)) {
+		t.Fatalf("fechas: interno %v general %v", c.FechaEstadoInterno, c.FechaEstado)
+	}
+
+	// Avanza el interno sin cambiar el general: solo se mueve la fecha del interno.
+	if _, err := o.Raw(`UPDATE estado_contrato SET actual = false WHERE contrato_general_id = ?`, id).Exec(); err != nil {
+		t.Fatal(err)
+	}
+	interno(suscrito, 6808, true, dia(7)) // Firmado ordenador
+	l, _ = models.GetContratosTablero(models.FiltroTablero{VigenciaId: vigencia})
+	if *l[0].EstadoInternoParametroId != 6808 || !l[0].FechaEstadoInterno.Equal(dia(7)) || !l[0].FechaEstado.Equal(dia(3)) {
+		t.Fatalf("avance interno: %v %v %v", *l[0].EstadoInternoParametroId, l[0].FechaEstadoInterno, l[0].FechaEstado)
+	}
+}
