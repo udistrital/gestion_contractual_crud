@@ -90,7 +90,7 @@ func (c *ContratoGeneralController) GetOne() {
 // GetAll ...
 // @Title Get All
 // @Description get ContratoGeneral
-// @Param	query	query	string	false	"Filter. e.g. col1:v1,col2:v2 ..."
+// @Param	query	query	string	false	"Filter. e.g. col1:v1,col2:v2 ... col1__in:v1|v2 accepts several values"
 // @Param	fields	query	string	false	"Fields returned. e.g. col1,col2 ..."
 // @Param	include	query	string	false	"Include reverse relation fields. e.g. rel1,rel2 ..."
 // @Param	sortby	query	string	false	"Sorted-by fields. e.g. col1,col2 ..."

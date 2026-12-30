@@ -155,6 +155,9 @@ func AddEstadoContratoActual(m *EstadoContrato) (id int64, err error) {
 // Aplica los filtros igual que los GetAll generados por bee.
 func ContarRegistros(modelo interface{}, query map[string]string) (int64, error) {
 	qs := orm.NewOrm().QueryTable(modelo)
+	if _, ok := modelo.(*ContratoGeneral); ok {
+		return filtrarContratos(qs, query).Count()
+	}
 	for k, v := range query {
 		k = strings.Replace(k, ".", "__", -1)
 		if strings.Contains(k, "isnull") {
@@ -164,6 +167,29 @@ func ContarRegistros(modelo interface{}, query map[string]string) (int64, error)
 		}
 	}
 	return qs.Count()
+}
+
+// filtrarContratos aplica el query del GetAll de contrato_general. En un filtro
+// __in los valores van separados por |. Si ese filtro es de una relación, agrupa
+// por Id: el JOIN repite el contrato por cada fila relacionada y Count() del ORM
+// no tiene en cuenta Distinct().
+func filtrarContratos(qs orm.QuerySeter, query map[string]string) orm.QuerySeter {
+	agrupar := false
+	for k, v := range query {
+		k = strings.Replace(k, ".", "__", -1)
+		if campo, ok := strings.CutSuffix(k, "__in"); ok {
+			qs = qs.Filter(k, strings.Split(v, "|"))
+			agrupar = agrupar || strings.Contains(campo, "__")
+		} else if strings.Contains(k, "isnull") {
+			qs = qs.Filter(k, (v == "true" || v == "1"))
+		} else {
+			qs = qs.Filter(k, v)
+		}
+	}
+	if agrupar {
+		qs = qs.GroupBy("Id")
+	}
+	return qs
 }
 
 // desactivarDocumentos hace el borrado lógico de los documentos de una entidad

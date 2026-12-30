@@ -568,7 +568,7 @@
                     {
                         "in": "query",
                         "name": "query",
-                        "description": "Filter. e.g. col1:v1,col2:v2 ...",
+                        "description": "Filter. e.g. col1:v1,col2:v2 ... col1__in:v1|v2 accepts several values",
                         "type": "string"
                     },
                     {

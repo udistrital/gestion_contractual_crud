@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/beego/beego/v2/client/orm"
@@ -107,17 +106,7 @@ func GetContratoGeneralById(id int) (v *ContratoGeneral, err error) {
 func GetAllContratoGeneral(query map[string]string, fields []string, include []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
 	o := orm.NewOrm()
-	qs := o.QueryTable(new(ContratoGeneral)).RelatedSel()
-	// query k=v
-	for k, v := range query {
-		// rewrite dot-notation to Object__Attribute
-		k = strings.Replace(k, ".", "__", -1)
-		if strings.Contains(k, "isnull") {
-			qs = qs.Filter(k, (v == "true" || v == "1"))
-		} else {
-			qs = qs.Filter(k, v)
-		}
-	}
+	qs := filtrarContratos(o.QueryTable(new(ContratoGeneral)).RelatedSel(), query)
 	// order by:
 	var sortFields []string
 	if len(sortby) != 0 {
