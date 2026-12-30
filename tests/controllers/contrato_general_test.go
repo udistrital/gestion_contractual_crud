@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 )
@@ -266,5 +267,113 @@ func TestMetadataDelGetAll(t *testing.T) {
 	crear(t, "/v1/estados-contrato", fmt.Sprintf(`{"contrato_general_id":{"id":%d},"estado_parametro_id":5,"usuario_id":1}`, contratos[0]))
 	if m := pedir(fmt.Sprintf("/v1/estados-contrato?query=Actual:true,ContratoGeneralId.UnidadEjecutoraId:%d", unidad), 1); m.Total != 1 {
 		t.Fatalf("total con filtro sobre la relación: %+v", m)
+	}
+}
+
+func TestContratoGeneralFiltroPorVariasDependencias(t *testing.T) {
+	conectar(t)
+	base := int(time.Now().UnixNano() % 1_000_000_000)
+	depA, depB, depC := base, base+1, base+2
+	supervisor := func(contrato, dependencia int, activo bool) {
+		crear(t, "/v1/supervisores", fmt.Sprintf(`{"contrato_general_id":{"id":%d},"dependencia_id":%d,"activo":%t}`, contrato, dependencia, activo))
+	}
+	contrato := func() int {
+		return crear(t, "/v1/contratos-generales", `{"unidad_ejecutora_id":1,"vigencia_id":2026}`)
+	}
+	soloA, soloB, ambas, inactivo, repetida := contrato(), contrato(), contrato(), contrato(), contrato()
+	supervisor(soloA, depA, true)
+	supervisor(soloB, depB, true)
+	supervisor(ambas, depA, true)
+	supervisor(ambas, depB, true)
+	supervisor(inactivo, depA, false)
+	supervisor(inactivo, depC, true)
+	supervisor(repetida, depB, true)
+	supervisor(repetida, depB, true)
+
+	consultar := func(t *testing.T, parametros string) ([]int, int) {
+		t.Helper()
+		codigo, r := solicitar(t, http.MethodGet, "/v1/contratos-generales?"+parametros, "")
+		if codigo != http.StatusOK {
+			t.Fatalf("%s: se esperaba 200, llegó %d %s", parametros, codigo, r.Message)
+		}
+		var lista []struct{ Id int }
+		if err := json.Unmarshal(r.Data, &lista); err != nil {
+			t.Fatalf("Data no es una lista JSON válida: %v; %s", err, r.Data)
+		}
+		var meta struct{ Total int }
+		_ = json.Unmarshal(r.Metadata, &meta)
+		ids := []int{}
+		for _, c := range lista {
+			ids = append(ids, c.Id)
+		}
+		return ids, meta.Total
+	}
+	filtro := func(valores string) string {
+		return url.QueryEscape("supervisores.dependencia_id__in:" + valores + ",supervisores.activo:true")
+	}
+
+	tests := []struct {
+		name     string
+		valores  string
+		esperado []int
+	}{
+		{name: "un valor", valores: fmt.Sprint(depA), esperado: []int{soloA, ambas}},
+		{name: "varios valores", valores: fmt.Sprintf("%d|%d", depA, depB), esperado: []int{soloA, soloB, ambas, repetida}},
+		{name: "ninguno coincide", valores: fmt.Sprintf("%d|%d", base+8, base+9), esperado: []int{}},
+		{name: "supervisor inactivo", valores: fmt.Sprint(depC), esperado: []int{inactivo}},
+		{name: "dos supervisores de la misma dependencia", valores: fmt.Sprint(depB), esperado: []int{soloB, ambas, repetida}},
+	}
+	for _, tt := range tests {
+		for _, extra := range []string{"", "&fields=Id,VigenciaId", "&fields=VigenciaId&include=supervisores"} {
+			t.Run(tt.name+extra, func(t *testing.T) {
+				ids, total := consultar(t, "query="+filtro(tt.valores)+"&sortby=id&order=asc"+extra)
+				if !slices.Equal(ids, tt.esperado) || total != len(tt.esperado) {
+					t.Fatalf("se esperaba %v, llegó %v con total %d", tt.esperado, ids, total)
+				}
+			})
+		}
+	}
+
+	t.Run("paginación", func(t *testing.T) {
+		valores := fmt.Sprintf("%d|%d", depA, depB)
+		vistos := []int{}
+		for offset := 0; offset < 4; offset += 2 {
+			ids, total := consultar(t, fmt.Sprintf("query=%s&sortby=id&order=asc&limit=2&offset=%d", filtro(valores), offset))
+			if len(ids) != 2 || total != 4 {
+				t.Fatalf("offset %d: llegó %v con total %d", offset, ids, total)
+			}
+			vistos = append(vistos, ids...)
+		}
+		if !slices.Equal(vistos, []int{soloA, soloB, ambas, repetida}) {
+			t.Fatalf("las páginas repiten u omiten contratos: %v", vistos)
+		}
+	})
+
+	t.Run("junto con un campo propio y otra relación", func(t *testing.T) {
+		crear(t, "/v1/estados-contrato", fmt.Sprintf(`{"contrato_general_id":{"id":%d},"estado_parametro_id":3,"usuario_id":1}`, ambas))
+		query := filtro(fmt.Sprintf("%d|%d", depA, depB)) + url.QueryEscape(",unidad_ejecutora_id:1,estados.estado_parametro_id:3,estados.actual:true")
+		if ids, total := consultar(t, "query="+query); !slices.Equal(ids, []int{ambas}) || total != 1 {
+			t.Fatalf("se esperaba solo %d, llegó %v con total %d", ambas, ids, total)
+		}
+	})
+
+	t.Run("campo propio con varios valores", func(t *testing.T) {
+		ids, total := consultar(t, "query="+url.QueryEscape(fmt.Sprintf("id__in:%d|%d", soloA, soloB))+"&sortby=id&order=asc")
+		if !slices.Equal(ids, []int{soloA, soloB}) || total != 2 {
+			t.Fatalf("llegó %v con total %d", ids, total)
+		}
+	})
+
+	t.Run("sin __in conserva el resultado", func(t *testing.T) {
+		ids, total := consultar(t, "query="+url.QueryEscape(fmt.Sprintf("supervisores.dependencia_id:%d", depB))+"&sortby=id&order=asc")
+		if !slices.Equal(ids, []int{soloB, ambas, repetida, repetida}) || total != 4 {
+			t.Fatalf("llegó %v con total %d", ids, total)
+		}
+	})
+
+	for _, valores := range []string{"", "|", fmt.Sprintf("%d|", depA), fmt.Sprintf("%d|abc", depA)} {
+		t.Run("valor inválido "+valores, func(t *testing.T) {
+			esperar(t, http.MethodGet, "/v1/contratos-generales?query="+filtro(valores), "", http.StatusBadRequest)
+		})
 	}
 }
